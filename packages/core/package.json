@@ -1,0 +1,16 @@
+{
+  "name": "rabecca-core",
+  "version": "0.1.0",
+  "description": "Core business logic and state machine engine for RABECCA",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "tsup": "^8.0.2",
+    "typescript": "^5.4.5"
+  }
+}

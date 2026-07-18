@@ -1,0 +1,16 @@
+{
+  "name": "rabecca-electron",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "rabecca-core": "*"
+  },
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "typescript": "^5.4.5"
+  }
+}

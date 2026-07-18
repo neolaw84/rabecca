@@ -1,0 +1,21 @@
+{
+  "name": "rabecca-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/core",
+    "packages/github-pages",
+    "packages/electron",
+    "packages/cloudflare"
+  ],
+  "scripts": {
+    "bootstrap": "npm install",
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run --workspace=vitest.workspace.ts",
+    "test:watch": "vitest --workspace=vitest.workspace.ts",
+    "clean": "rm -rf node_modules packages/*/node_modules packages/*/dist packages/*/out"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.5",
+    "vitest": "^1.6.0"
+  }
+}
