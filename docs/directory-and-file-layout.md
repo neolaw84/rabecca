@@ -24,9 +24,18 @@ The documentation directory serves as the onboarding index and reference reposit
 *   [ai-index.md](docs/ai-index.md): Entry point and index for AI agents onboarding onto the project.
 *   [specifications.md](docs/specifications.md): Core functional specifications, reverse-engineered behaviors, state shapes, and API definitions.
 *   [design.md](docs/design.md): Architectural design doc outlining SOLID usage, data flows, and platform-specific target strategies.
-*   [core-development-plan-260716.md](docs/core-development-plan-260716.md): Step-by-step developer roadmap split into 4 logical work sessions.
 *   [findings-from-throwaway-prototype.md](docs/findings-from-throwaway-prototype.md): Design lessons, tools metadata, prompt assembly styles, and message history optimization parsed from the throwaway Python prototype.
+*   [philosophies.md](docs/philosophies.md): Core engineering, product, and deployment philosophies guiding RABECCA's architecture.
 *   [directory-and-file-layout.md](docs/directory-and-file-layout.md): (This file) Complete folder structure map for the project.
+*   **`plans/`** (Roadmaps and schedules):
+    *   [core-development-plan-260716.md](docs/plans/core-development-plan-260716.md): Step-by-step developer roadmap split into 4 logical work sessions.
+*   **`detailed-design/`** (Low-level implementation code snippets and database schema structures):
+    *   [session-resolution.md](docs/detailed-design/session-resolution.md): Code snippet resolving session IDs.
+    *   [turn-key-crypto.md](docs/detailed-design/turn-key-crypto.md): Code snippet calculating turn keys.
+    *   [sandbox-constraints.md](docs/detailed-design/sandbox-constraints.md): Code snippet running transactional JavaScript sandboxes.
+    *   [core-interfaces.md](docs/detailed-design/core-interfaces.md): Interface definitions for storage, LLM, and sandbox engines.
+    *   [database-schemas.md](docs/detailed-design/database-schemas.md): Relational tables DDL and IndexedDB model definitions.
+    *   [client-strategies.md](docs/detailed-design/client-strategies.md): Frontend strategy pattern abstractions and classes.
 
 ---
 

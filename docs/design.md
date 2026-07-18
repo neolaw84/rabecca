@@ -67,134 +67,14 @@ High-level orchestration logic does not import or depend directly on low-level d
 
 ## 3. Core Interface Definitions
 
-The following TypeScript interfaces define the boundary between the Core Proxy system and its concrete target environments.
+The boundary between the Core Proxy system (`@rabecca/core`) and the concrete target environments is defined using abstract TypeScript interfaces. This enables complete platform decoupling (e.g. swapping the storage engine or Javascript sandbox interpreter without changing the core game loop).
 
-### 3.1 Game State Types & Configuration
-[packages/core/src/types.ts](packages/core/src/types.ts)
+Detailed type definitions and interface blocks are located in [docs/detailed-design/core-interfaces.md](docs/detailed-design/core-interfaces.md).
 
-```typescript
-export interface GameState {
-  state: Record<string, any>;
-  plan: Array<Record<string, any>>;
-  summary: string;
-  hidden_state: Record<string, any>;
-}
-```
-
-export interface SessionInfo {
-  sessionId: string;
-  turnKey: string;
-  gameState: GameState;
-}
-
-export interface SandboxConfig {
-  maxDepth: number;        // Default: 4
-  maxWidth: number;        // Default: 32
-  maxStringLength: number; // Default: 80
-  timeoutMs: number;       // Default: 1000ms
-}
-```
-
-### 3.2 Storage Engine Interface
-Decouples the persistence layer. All targets must implement this interface to support session saving, turn history lookup, reset, and export/import operations.
-
-```typescript
-export interface StorageEngine {
-  /**
-   * Loads the game state corresponding to a specific session and turn key.
-   * If the turnKey is not found, returns null (triggering best-effort rollback/rebuild).
-   */
-  loadState(sessionId: string, turnKey: string): Promise<GameState | null>;
-
-  /**
-   * Saves the game state for the completed turn.
-   */
-  saveState(sessionId: string, turnKey: string, state: GameState): Promise<void>;
-
-  /**
-   * Wipes turn history for a session but keeps the session record itself.
-   */
-  resetSession(sessionId: string): Promise<void>;
-
-  /**
-   * Permanently deletes session storage.
-   */
-  deleteSession(sessionId: string): Promise<void>;
-
-  /**
-   * Returns a list of active session IDs.
-   */
-  listSessions(): Promise<string[]>;
-
-  /**
-   * Exports the entire state history tree (all turns) for backup.
-   */
-  exportSession(sessionId: string): Promise<Record<string, GameState>>;
-
-  /**
-   * Imports a state history tree, validating its consistency.
-   */
-  importSession(sessionId: string, data: Record<string, GameState>): Promise<void>;
-}
-```
-
-### 3.3 Sandbox Interpreter Interface
-Isolates JavaScript execution depending on available platform primitives.
-
-```typescript
-export interface SandboxInterpreter {
-  /**
-   * Executes code on state objects in a target runtime.
-   * Modifies the inputs in place or returns modified copies.
-   */
-  run(
-    code: string,
-    state: Record<string, any>,
-    hiddenState: Record<string, any>,
-    config: SandboxConfig
-  ): Promise<{ success: boolean; error?: string }>;
-}
-```
-
-### 3.4 LLM Client Interface
-Supports flexible LLM routing and custom reasoning capture.
-
-```typescript
-export interface ChatMessage {
-  role: "system" | "user" | "assistant" | "tool";
-  content: string;
-  name?: string;
-  tool_calls?: any[];
-}
-
-export interface CompletionOptions {
-  model: string;
-  messages: ChatMessage[];
-  temperature?: number;
-  max_tokens?: number;
-  extra_body?: Record<string, any>;
-  thinking?: {
-    type: "enabled" | "disabled";
-    budget_tokens?: number;
-  };
-}
-
-export interface CompletionResponse {
-  content: string;
-  reasoningContent?: string;
-  toolCalls?: any[];
-  usage?: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  };
-}
-
-export interface LlmClient {
-  complete(options: CompletionOptions): Promise<CompletionResponse>;
-  completeStream(options: CompletionOptions): AsyncIterable<Partial<CompletionResponse>>;
-}
-```
+*   **Game State & Configs:** Abstract structures for public state, secret/hidden state, narrative plan, and rolling summaries, plus execution timeout configurations.
+*   **Storage Engine:** Decouples the persistence layer. Any target environment (indexedDB for web, SQLite for desktop, Postgres for Cloud Run) must implement standard CRUD, reset, and backup methods.
+*   **Sandbox Interpreter:** Abstract runner for evaluating JavaScript snippets.
+*   **LLM Client:** Interfaces with external completions endpoints (supporting direct client calls or metered billing proxies) and handles structured thinking blocks.
 
 ---
 
@@ -293,68 +173,12 @@ Located in [packages/core/src/prompt.ts](packages/core/src/prompt.ts).
 
 ## 6. Storage Schema & Data Models
 
-### 6.1 Relational Schema (SQLite & PostgreSQL)
+RABECCA structures its persistent storage models depending on the underlying database capability of the target environment.
 
-```sql
--- Represents an RPG user account
-CREATE TABLE users (
-    user_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email TEXT UNIQUE NOT NULL,
-    balance_credits NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
+Detailed schema files and DDL scripts are located in [docs/detailed-design/database-schemas.md](docs/detailed-design/database-schemas.md).
 
--- User API Keys
-CREATE TABLE api_keys (
-    key_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    key_hash TEXT UNIQUE NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- Represents an RPG roleplay session
-CREATE TABLE sessions (
-    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    session_id TEXT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, session_id)
-);
-
--- Turn ledger containing states for each unique Turn Key
-CREATE TABLE session_turns (
-    user_id UUID NOT NULL,
-    session_id TEXT NOT NULL,
-    turn_key TEXT NOT NULL,
-    parent_turn_key TEXT,
-    state JSONB NOT NULL,          -- JSONB block of public metrics
-    plan JSONB NOT NULL,           -- JSONB block of checklist
-    summary TEXT NOT NULL,         -- Text representing the narrative rollup
-    hidden_state JSONB NOT NULL,   -- JSONB block of secrets
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, session_id, turn_key),
-    FOREIGN KEY (user_id, session_id) REFERENCES sessions(user_id, session_id) ON DELETE CASCADE
-);
-```
-
-### 6.2 Key-Value / Document Store (IndexedDB)
-IndexedDB uses a single Object Store named `turns` containing the index:
-*   `key`: `[sessionId, turnKey]` (Compound Key)
-*   `value`:
-    ```json
-    {
-      "sessionId": "string",
-      "turnKey": "string",
-      "parentTurnKey": "string",
-      "gameState": {
-        "state": {},
-        "plan": [],
-        "summary": "",
-        "hidden_state": {}
-      },
-      "createdAt": 1721112344
-    }
-    ```
+*   **Relational Schema (SQLite & PostgreSQL):** Table structures for users, API keys, sessions, and turn ledgers using standard timestamp and `JSONB` columns, enforcing strict user ownership.
+*   **Document Store / Key-Value Schema (IndexedDB):** Browser-native local storage format saving sessions inside structured objects under compound keys.
 
 ---
 
@@ -440,138 +264,12 @@ sequenceDiagram
 
 To avoid code duplication between browser-only environments (**GitHub Pages**) and server-oriented environments (**Electron Desktop** & **Cloud Run serverless API proxy**), the Single Page Application (SPA) uses the **Strategy Pattern** to decouple layout/views from the underlying proxy engine.
 
-### 8.1 The Strategy Interface (`RabeccaClient`)
+Detailed client implementation strategies, factory bootstrapper routines, and routing files are located in [docs/detailed-design/client-strategies.md](docs/detailed-design/client-strategies.md).
 
-All UI components (chat feed, session list, state inspector, settings dashboard) interact with the RABECCA engine exclusively through a unified client interface.
-
-```typescript
-export interface RabeccaClient {
-  /**
-   * Executes a turn-based roleplay completion.
-   */
-  chatCompletion(options: ChatCompletionRequest): Promise<ChatCompletionResponse>;
-
-  /**
-   * Lists all active session IDs.
-   */
-  listSessions(): Promise<string[]>;
-
-  /**
-   * Retrieves the current state and history ledger for a session.
-   */
-  getSessionDetails(sessionId: string): Promise<SessionDetails>;
-
-  /**
-   * Wipes turn history of a session.
-   */
-  resetSession(sessionId: string): Promise<void>;
-
-  /**
-   * Permanently deletes a session.
-   */
-  deleteSession(sessionId: string): Promise<void>;
-
-  /**
-   * Exports the entire session history tree.
-   */
-  exportSession(sessionId: string): Promise<Record<string, any>>;
-
-  /**
-   * Imports a session history tree.
-   */
-  importSession(sessionId: string, data: Record<string, any>): Promise<void>;
-}
-```
-
-### 8.2 In-Memory Strategy (`InMemoryRabeccaClient`)
-Used in **GitHub Pages** (Client-Only Mode). The proxy engine runs directly inside the client's browser window.
-
-*   **Bundling:** Imports the compiler output of `@rabecca/core` directly into the UI bundle.
-*   **Orchestration:** Executes the graph orchestrator, builds system prompts, and handles tools in the browser thread.
-*   **Adapters:**
-    *   **Storage:** Instantiates `IndexedDbStorageEngine` utilizing Browser IndexedDB.
-    *   **Sandbox:** Spawns a `WebWorkerSandbox` running code inside a sandboxed `<iframe>` Web Worker to execute JS metrics modifications.
-    *   **Networking:** Fires direct HTTPS requests to LLM providers (e.g. OpenRouter) with the user's local API keys.
-
-```typescript
-export class InMemoryRabeccaClient implements RabeccaClient {
-  private storage: StorageEngine;
-  private sandbox: SandboxInterpreter;
-  private llmClient: LlmClient;
-
-  constructor() {
-    this.storage = new IndexedDbStorageEngine();
-    this.sandbox = new WebWorkerSandbox();
-    this.llmClient = new ByokLlmClient();
-  }
-
-  async chatCompletion(options: ChatCompletionRequest): Promise<ChatCompletionResponse> {
-    // 1. Resolve session ID using session.ts
-    // 2. Load previous turn's state from IndexedDB
-    // 3. Assemble dynamic system prompt using prompt.ts
-    // 4. Invoke LLM client directly via HTTPS
-    // 5. If LLM triggers tool, run WebWorkerSandbox and loop
-    // 6. Save updated state under current turn key to IndexedDB
-    // 7. Prepend proxy turn annotations to output text and return
-  }
-  // ...other CRUD methods mapping directly to IndexedDbStorageEngine...
-}
-```
-
-### 8.3 HTTP/API Proxy Strategy (`HttpRabeccaClient`)
-Used in **Electron** (Server Mode) and **Cloud Run serverless API proxy**. The UI functions as a dashboard that delegates all logic to a running proxy server backend.
-
-*   **Action:** Translates method calls to standard HTTP request calls targeting `/v1/chat/completions` and `/v1/sessions` API endpoints.
-*   **Decoupling:** Enables third-party apps (e.g., SillyTavern, JanitorAI) to utilize the proxy server endpoint on `localhost`, while the built-in Electron UI uses this class to read, update, or inspect sessions.
-
-```typescript
-export class HttpRabeccaClient implements RabeccaClient {
-  private apiBaseUrl: string;
-
-  constructor(apiBaseUrl: string) {
-    this.apiBaseUrl = apiBaseUrl;
-  }
-
-  async chatCompletion(options: ChatCompletionRequest): Promise<ChatCompletionResponse> {
-    const response = await fetch(`${this.apiBaseUrl}/v1/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${this.getApiKey()}`
-      },
-      body: JSON.stringify(options)
-    });
-    return response.json();
-  }
-  // ...other methods delegate directly to API endpoints via fetch...
-}
-```
-
-### 8.4 Strategy Injection at Startup
- 
-On application bootstrap, the SPA determines which strategy to load based on environment variables or current window location context:
- 
-```typescript
-export function bootstrapRabeccaClient(): RabeccaClient {
-  // Check build target mode (e.g. injected by Vite during compilation)
-  if (import.meta.env.VITE_RUN_MODE === "browser-only") {
-    return new InMemoryRabeccaClient();
-  }
-  
-  // Otherwise, default to server-proxy mode pointing to local or remote API URL
-  const serverUrl = import.meta.env.VITE_API_SERVER_URL || "http://localhost:3000";
-  return new HttpRabeccaClient(serverUrl);
-}
-```
-
-### 8.5 Admin Dashboard vs Player Chat UI Separation
-
-RABECCA distinguishes between the **Player Chat UI** (used to interactively play the RPG) and the **Administrative SPA Dashboard** (used to configure API keys, monitor usage, list active sessions, and inspect historical session turns).
-
-*   **GitHub Pages & Electron Targets:** Serve a unified interface containing **both** the Chat UI and the Administrative Dashboard features.
-*   **Cloud Run Target:** Excludes the Chat UI completely. It serves **only** the Administrative SPA Dashboard from the root path (`/`). This aligns with the serverless container model where players connect third-party client apps (e.g. SillyTavern) to the proxy, utilizing the dashboard strictly for billing, API keys, and session diagnostics.
-
-To handle this cleanly, the frontend codebase utilizes feature flags (`VITE_UI_TYPE`) during bundling:
+*   **The Strategy Interface (`RabeccaClient`):** Defines standard CRUD, completions, and export/import operations for the GUI panels.
+*   **In-Memory Strategy (`InMemoryRabeccaClient`):** Bundles the `@rabecca/core` engine directly in the browser thread, executing loops over IndexedDB and Web Workers.
+*   **HTTP/API Proxy Strategy (`HttpRabeccaClient`):** Forwards actions to a running proxy server backend on `/v1/chat/completions`.
+*   **Admin Dashboard vs Player Chat UI Separation:** The UI uses feature flags (`VITE_UI_TYPE`) to toggle between `full` (displaying both Chat UI and Admin Panel) and `admin-only` (excluding Chat UI on Cloud Run).
 
 ```mermaid
 graph TD
@@ -585,23 +283,6 @@ graph TD
     
     Edge --> Panel1
     Edge -.->|Excluded| Panel2
-```
-
-In the routing layer or primary entry point, the Chat UI components are loaded conditionally:
-
-```typescript
-// router.ts
-export const routes = [
-  {
-    path: "/admin",
-    component: AdminDashboardPanel
-  },
-  // Only register the interactive roleplay screen if chat capability is enabled
-  ...(import.meta.env.VITE_UI_TYPE !== "admin-only" ? [{
-    path: "/chat",
-    component: ChatUIPanel
-  }] : [])
-];
 ```
 
 

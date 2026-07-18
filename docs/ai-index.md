@@ -19,8 +19,11 @@ This document is compiled for AI Coding Agents to understand the architecture, l
  ## 2. Project Layout & Architecture
  
  For a detailed walkthrough of all directories and files across the monorepo, refer to the [directory-and-file-layout.md](docs/directory-and-file-layout.md) map.
- 
- ---
+
+> [!NOTE]
+> **Documentation Path Policy:** All file and directory links in the documentation must use paths relative to the repository root (e.g., `docs/design.md` or `packages/core/src/types.ts`). Absolute paths (e.g., `file:///home/USER/...` or absolute local directories) are strictly prohibited.
+
+---
  
  ## 3. Build & Validation Commands
  Always run the commands in the order listed. If dependencies are updated, run `npm run clean` first.
@@ -44,70 +47,10 @@ Before submitting a PR, ensure the following pass:
 
 ---
 
-## 4. Key Source File Code Snippets
+## 4. Key Source Code Implementations
 
-### Session Resolution Hierarchy (`packages/core/src/session.ts`)
-Resolves the active session ID by analyzing URL, OOC tags, proxy annotations, or fallback hashes:
-```typescript
-export function resolveSessionId(options: {
-  urlPath?: string;
-  queryParams?: Record<string, string>;
-  messages?: ChatMessage[];
-}): string {
-  // 1. Explicit query param or URL path session
-  if (options.queryParams?.session_id) return options.queryParams.session_id;
-  
-  // 2. Scan message history for [session:X] pattern (newest to oldest)
-  if (options.messages) {
-    const oocRegex = /\[session:\s*([a-zA-Z0-9_\-]+)\]/i;
-    for (let i = options.messages.length - 1; i >= 0; i--) {
-      const match = options.messages[i].content?.match(oocRegex);
-      if (match?.[1]) return match[1];
-    }
-  }
+Detailed source code implementation documentation and code blocks are isolated in dedicated design files to keep this onboarding index high-level:
 
-  // 3. Scan history for [proxy: session=X turn=Y] annotation (newest to oldest)
-  // 4. Fallback: Concatenate Suffix of system/assistant message + Username, strip space, MD5 hash
-  // ...
-  return "unknown-session";
-}
-```
-
-### Turn Key Cryptography (`packages/core/src/crypto.ts`)
-Computes unique turn keys to isolate state and support branching (swipes/edits) safely:
-```typescript
-export function calculateTurnKey(
-  sessionId: string,
-  lastUserMessage: string,
-  penultimateAssistantMessage: string
-): string {
-  const content = `${sessionId}\0${lastUserMessage}\0${penultimateAssistantMessage}`;
-  return sha256_24(content); // Returns 24-character SHA-256 hex slice
-}
-```
-
-### State Sandbox Constraints & Rollback (`packages/core/src/sandbox.ts`)
-Executes JS code inside the sandbox with strict width, depth, and length checks, reverting changes on failure:
-```typescript
-export function runSafeSandbox(options: {
-  state: Record<string, any>;
-  hiddenState: Record<string, any>;
-  codeRunner: (state: Record<string, any>, hiddenState: Record<string, any>) => void;
-  config: SandboxConfig;
-}): { success: boolean; error?: string } {
-  const backupState = JSON.parse(JSON.stringify(options.state));
-  const backupHiddenState = JSON.parse(JSON.stringify(options.hiddenState));
-
-  try {
-    options.codeRunner(options.state, options.hiddenState);
-    validateStateConstraints(options.state, options.config);
-    validateStateConstraints(options.hiddenState, options.config);
-    return { success: true };
-  } catch (err: any) {
-    // Restore states on validation failure or runtime crash
-    Object.assign(options.state, backupState);
-    Object.assign(options.hiddenState, backupHiddenState);
-    return { success: false, error: err.message };
-  }
-}
-```
+*   **Session Resolution Hierarchy (`packages/core/src/session.ts`):** Scans URL, query parameters, OOC tags, or metadata annotations to resolve the active session ID. Refer to [docs/detailed-design/session-resolution.md](docs/detailed-design/session-resolution.md).
+*   **Turn Key Cryptography (`packages/core/src/crypto.ts`):** Computes unique SHA-256 slice turn keys to isolate state branches and swiping. Refer to [docs/detailed-design/turn-key-crypto.md](docs/detailed-design/turn-key-crypto.md).
+*   **State Sandbox Constraints & Rollback (`packages/core/src/sandbox.ts`):** Validates game state width, depth, and length limits, rolling back variables on run crash. Refer to [docs/detailed-design/sandbox-constraints.md](docs/detailed-design/sandbox-constraints.md).
