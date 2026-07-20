@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RABECCA Admin Dashboard</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="header">
+      <h1>RABECCA Admin Dashboard</h1>
+      <div class="header-status">
+        <span id="status-indicator" class="status-dot status-unknown"></span>
+        <span id="status-text">Connecting...</span>
+        <span id="sandbox-info" class="badge"></span>
+      </div>
+    </header>
+
+    <!-- Auth Gate -->
+    <div id="auth-gate" class="auth-gate">
+      <div class="auth-card">
+        <h2>Authentication Required</h2>
+        <p>Enter your proxy API key to access the dashboard.</p>
+        <input type="password" id="api-key-input" placeholder="RPG_AGENT_PROXY_KEY" />
+        <button id="auth-btn" class="btn btn-primary">Connect</button>
+        <div id="auth-error" class="error-text" hidden></div>
+      </div>
+    </div>
+
+    <!-- Main Dashboard (hidden until authenticated) -->
+    <div id="dashboard" class="dashboard" hidden>
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <h2>Sessions</h2>
+          <input type="text" id="session-search" placeholder="Search sessions..." />
+        </div>
+        <ul id="sessions-list" class="sessions-list"></ul>
+
+        <div class="credentials-section">
+          <h3>Credentials</h3>
+          <div class="credential-row">
+            <label>API URL:</label>
+            <div class="credential-value">
+              <code id="api-url"></code>
+              <button class="btn-icon" data-copy="api-url" title="Copy">📋</button>
+            </div>
+          </div>
+          <div class="credential-row">
+            <label>Bearer:</label>
+            <div class="credential-value">
+              <code id="bearer-token">*************</code>
+              <button class="btn-icon" id="toggle-token" title="Show/Hide">👁️</button>
+              <button class="btn-icon" data-copy="bearer-token" title="Copy">📋</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="oauth-section">
+          <button id="oauth-btn" class="btn btn-secondary">Authenticate with OpenRouter</button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <!-- No session selected -->
+        <div id="no-session" class="empty-state">
+          <h2>Select a Session</h2>
+          <p>Choose a session from the sidebar to inspect its state.</p>
+        </div>
+
+        <!-- Session detail view -->
+        <div id="session-detail" hidden>
+          <div class="session-header">
+            <h2 id="session-title"></h2>
+            <span id="session-turn-count" class="badge"></span>
+          </div>
+
+          <div class="tabs">
+            <button class="tab active" data-tab="state">Current State</button>
+            <button class="tab" data-tab="story">Story Summary &amp; Plan</button>
+            <button class="tab" data-tab="history">Turn History</button>
+          </div>
+
+          <div id="tab-state" class="tab-content active">
+            <h3>Game State</h3>
+            <pre id="state-viewer" class="code-viewer"></pre>
+          </div>
+
+          <div id="tab-story" class="tab-content">
+            <h3>Narrative Summary</h3>
+            <div id="summary-viewer" class="summary-text"></div>
+            <h3>Active Plan</h3>
+            <ul id="plan-viewer" class="plan-list"></ul>
+          </div>
+
+          <div id="tab-history" class="tab-content">
+            <h3>Turn History</h3>
+            <div id="turn-history" class="turn-history"></div>
+          </div>
+
+          <div class="danger-zone">
+            <h3>Danger Zone</h3>
+            <button class="btn btn-danger" id="btn-reset">Reset Session</button>
+            <button class="btn btn-danger" id="btn-delete">Delete Session</button>
+            <button class="btn btn-secondary" id="btn-export">Export JSON</button>
+            <label class="btn btn-secondary" id="btn-import-label">
+              Import JSON
+              <input type="file" id="btn-import" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>

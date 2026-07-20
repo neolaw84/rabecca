@@ -1,0 +1,20 @@
+services:
+  rabecca:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - RPG_AGENT_PROXY_KEY=${RPG_AGENT_PROXY_KEY:-change-me-in-production}
+      - PORT=3000
+      - NODE_ENV=production
+    volumes:
+      - rabecca-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  rabecca-data:

@@ -1,0 +1,59 @@
+# ==============================================================================
+# RABECCA System Configuration Defaults
+# ==============================================================================
+
+session:
+  # Number of turn-history states retained per campaign (autosave slots)
+  num_states_to_track: 32
+  # Default directory path for JSON storage (if using file engine)
+  storage_dir: "data/states"
+  # Storage engine: "json" | "sqlite" | "postgres"
+  storage_engine: "json"
+
+sandbox:
+  # Max execution time (seconds) for sandbox script execution
+  timeout_seconds: 5.0
+
+orchestration:
+  # Maximum tool call loops allowed inside a single message turn
+  max_iterations: 5
+
+  # Standalone or inline LLM orchestration parameters
+  plan:
+    trigger_type: "periodic"
+    interval_turns: 10
+    plan_offset: 0
+    # True makes the main roleplay LLM perform planning tasks via tools inline
+    bundle_llm: true
+    llm:
+      model: "google/gemini-2.5-flash"
+      base_url: "https://openrouter.ai/api/v1/chat/completions"
+      temperature: 0.2
+
+  summary:
+    trigger_type: "periodic"
+    interval_turns: 10
+    plan_summary_gap: 5
+    bundle_llm: true
+    summary_target_words: 250
+    llm:
+      model: "google/gemini-2.5-flash"
+      base_url: "https://openrouter.ai/api/v1/chat/completions"
+      temperature: 0.3
+
+  cleanup:
+    trigger_type: "periodic"
+    interval_turns: 15
+    plan_cleanup_gap: 7
+    bundle_llm: false # Cleanups run in dedicated isolated nodes for safety
+    llm:
+      model: "google/gemini-2.5-flash"
+      base_url: "https://openrouter.ai/api/v1/chat/completions"
+      temperature: 0.1
+
+llm:
+  # Fallback model used if the chat client does not request a specific model
+  default_model: "google/gemini-2.5-flash"
+  base_url: "https://openrouter.ai/api/v1/chat/completions"
+  include_reasoning: true
+  reasoning_format: "Open-Router"
