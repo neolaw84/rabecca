@@ -41,4 +41,55 @@ describe("assembleSystemPrompt", () => {
     expect(prompt).toContain("(No summary yet)");
     expect(prompt).toContain("(No plan items)");
   });
+
+  it("renders completed plan items with [x]", () => {
+    const prompt = assembleSystemPrompt({
+      coreInstructions: "GM instructions",
+      stateBundle: {
+        state: {},
+        plan: [{ id: 1, description: "Done task", status: "completed" }],
+        summary: "",
+      },
+      remainingIterations: 5,
+      maxIterations: 5,
+      bundleLlm: false,
+    });
+
+    expect(prompt).toContain("[x] Done task");
+  });
+
+  it("renders plan item remarks", () => {
+    const prompt = assembleSystemPrompt({
+      coreInstructions: "GM instructions",
+      stateBundle: {
+        state: {},
+        plan: [
+          {
+            id: 1,
+            description: "Task with remark",
+            status: "to-do",
+            remark: "Important note",
+          },
+        ],
+        summary: "",
+      },
+      remainingIterations: 5,
+      maxIterations: 5,
+      bundleLlm: false,
+    });
+
+    expect(prompt).toContain("[ ] Task with remark — Important note");
+  });
+
+  it("includes iteration warning with remaining count", () => {
+    const prompt = assembleSystemPrompt({
+      coreInstructions: "GM instructions",
+      stateBundle: { state: {}, plan: [], summary: "" },
+      remainingIterations: 0,
+      maxIterations: 5,
+      bundleLlm: false,
+    });
+
+    expect(prompt).toContain("0 of 5");
+  });
 });

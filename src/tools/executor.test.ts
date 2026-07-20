@@ -36,6 +36,27 @@ describe("executeToolCall", () => {
     expect(ctx.state.state.gold).toBe(150);
   });
 
+  it("execute_code_sandbox: returns error for missing code", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall("execute_code_sandbox", {}, ctx);
+
+    const parsed = JSON.parse(result);
+    expect(parsed.error).toContain("Missing required parameter: code");
+  });
+
+  it("execute_code_sandbox: returns exception on guardrail violation", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall(
+      "execute_code_sandbox",
+      { code: `state.long = "${"a".repeat(100)}";` },
+      ctx,
+    );
+
+    const parsed = JSON.parse(result);
+    expect(parsed.success).toBe(false);
+    expect(parsed.exception).toContain("guardrail");
+  });
+
   it("roll_xdy: returns dice rolls", () => {
     const ctx = createMockContext();
     const result = executeToolCall(
@@ -51,6 +72,14 @@ describe("executeToolCall", () => {
     expect(parsed.total).toBeLessThanOrEqual(12);
   });
 
+  it("roll_xdy: returns error for missing parameters", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall("roll_xdy", {}, ctx);
+
+    const parsed = JSON.parse(result);
+    expect(parsed.error).toContain("Missing required parameters");
+  });
+
   it("random_int: returns value in range", () => {
     const ctx = createMockContext();
     const result = executeToolCall(
@@ -62,6 +91,14 @@ describe("executeToolCall", () => {
     const parsed = JSON.parse(result);
     expect(parsed.result).toBeGreaterThanOrEqual(1);
     expect(parsed.result).toBeLessThanOrEqual(100);
+  });
+
+  it("random_int: returns error for missing parameters", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall("random_int", {}, ctx);
+
+    const parsed = JSON.parse(result);
+    expect(parsed.error).toContain("Missing required parameters");
   });
 
   it("update_plan: replaces plan and updates metadata", () => {
@@ -78,6 +115,14 @@ describe("executeToolCall", () => {
     expect(ctx.metadata.last_plan_turn).toBe(5);
   });
 
+  it("update_plan: returns error for missing checklist", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall("update_plan", {}, ctx);
+
+    const parsed = JSON.parse(result);
+    expect(parsed.error).toContain("Missing required parameter: checklist");
+  });
+
   it("update_plan_status: updates specific item status", () => {
     const ctx = createMockContext();
     const result = executeToolCall(
@@ -90,6 +135,28 @@ describe("executeToolCall", () => {
     expect(parsed.success).toBe(true);
     expect(parsed.updated_count).toBe(1);
     expect(ctx.state.plan[0].status).toBe("completed");
+  });
+
+  it("update_plan_status: matches string IDs to numeric IDs", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall(
+      "update_plan_status",
+      { updates: [{ id: "1", status: "completed" }] },
+      ctx,
+    );
+
+    const parsed = JSON.parse(result);
+    expect(parsed.success).toBe(true);
+    expect(parsed.updated_count).toBe(1);
+    expect(ctx.state.plan[0].status).toBe("completed");
+  });
+
+  it("update_plan_status: returns error for missing updates", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall("update_plan_status", {}, ctx);
+
+    const parsed = JSON.parse(result);
+    expect(parsed.error).toContain("Missing required parameter: updates");
   });
 
   it("append_summary: appends to existing summary", () => {
@@ -105,6 +172,28 @@ describe("executeToolCall", () => {
     expect(ctx.state.summary).toContain("The hero entered the cave.");
     expect(ctx.state.summary).toContain("The hero found a magic ring.");
     expect(ctx.metadata.last_summary_turn).toBe(5);
+  });
+
+  it("append_summary: initializes summary when empty", () => {
+    const ctx = createMockContext();
+    ctx.state.summary = "";
+    const result = executeToolCall(
+      "append_summary",
+      { text: "The hero found a magic ring." },
+      ctx,
+    );
+
+    const parsed = JSON.parse(result);
+    expect(parsed.success).toBe(true);
+    expect(ctx.state.summary).toBe("The hero found a magic ring.");
+  });
+
+  it("append_summary: returns error for missing text", () => {
+    const ctx = createMockContext();
+    const result = executeToolCall("append_summary", {}, ctx);
+
+    const parsed = JSON.parse(result);
+    expect(parsed.error).toContain("Missing required parameter: text");
   });
 
   it("returns error for unknown tool", () => {

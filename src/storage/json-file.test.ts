@@ -108,4 +108,40 @@ describe("JsonFileStorage", () => {
     const sessions = await JsonFileStorage.listSessions(tempDir);
     expect(sessions).not.toContain("test-session");
   });
+
+  it("imports and retrieves data", async () => {
+    const data = {
+      turn001: {
+        before: { state: { hp: 100 }, plan: [], summary: "" },
+        after: { state: { hp: 85 }, plan: ["Defeated goblin"], summary: "Victory" },
+        metadata: { last_summary_turn: 1, last_plan_turn: 0, last_cleanup_turn: 0 },
+        accessed_at: "2026-01-01T00:00:00.000Z",
+      },
+    };
+
+    await storage.importData(data);
+
+    const turns = await storage.getAllTurns();
+    expect(turns["turn001"]).toBeDefined();
+    expect(turns["turn001"].after.state.hp).toBe(85);
+  });
+
+  it("normalizes plan arrays during import", async () => {
+    const data = {
+      turn001: {
+        before: { state: {}, plan: [], summary: "" },
+        after: { state: {}, plan: ["Plain task"], summary: "" },
+        metadata: { last_summary_turn: 0, last_plan_turn: 0, last_cleanup_turn: 0 },
+      },
+    };
+
+    await storage.importData(data);
+
+    const turns = await storage.getAllTurns();
+    expect(turns["turn001"].after.plan[0]).toEqual({
+      id: 1,
+      description: "Plain task",
+      status: "to-do",
+    });
+  });
 });

@@ -18,12 +18,44 @@ describe("resolveSessionId", () => {
     expect(result).toBe("my-campaign");
   });
 
+  it("Level 1: explicit session ID overrides other levels", () => {
+    const messages: CompletionMessage[] = [
+      { role: "user", content: "Hello [session: campaign_01]" },
+      {
+        role: "assistant",
+        content: "[proxy: session=abc123 turn=deadbeef]\n\nHello!",
+      },
+    ];
+    const result = resolveSessionId({
+      explicitSessionId: "explicit-campaign",
+      messages,
+    });
+    expect(result).toBe("explicit-campaign");
+  });
+
   it("Level 2: extracts OOC session tag", () => {
     const messages: CompletionMessage[] = [
       { role: "user", content: "Hello [session: campaign_01] let's play" },
     ];
     const result = resolveSessionId({ messages });
     expect(result).toBe("campaign_01");
+  });
+
+  it("Level 2: scans messages newest-to-oldest", () => {
+    const messages: CompletionMessage[] = [
+      { role: "user", content: "Earlier [session: older_session]" },
+      { role: "user", content: "Hello [session: newest_session]" },
+    ];
+    const result = resolveSessionId({ messages });
+    expect(result).toBe("newest_session");
+  });
+
+  it("Level 2: OOC tag is case-insensitive", () => {
+    const messages: CompletionMessage[] = [
+      { role: "user", content: "[SESSION: CASE_TEST]" },
+    ];
+    const result = resolveSessionId({ messages });
+    expect(result).toBe("CASE_TEST");
   });
 
   it("Level 3: extracts proxy annotation session", () => {
@@ -35,6 +67,18 @@ describe("resolveSessionId", () => {
     ];
     const result = resolveSessionId({ messages });
     expect(result).toBe("abc123");
+  });
+
+  it("Level 3: proxy annotation only matches assistant messages", () => {
+    const messages: CompletionMessage[] = [
+      { role: "user", content: "[proxy: session=user_session turn=deadbeef]" },
+      {
+        role: "assistant",
+        content: "[proxy: session=assistant_session turn=deadbeef]\n\nHello!",
+      },
+    ];
+    const result = resolveSessionId({ messages });
+    expect(result).toBe("assistant_session");
   });
 
   it("Level 4: falls back to hash-based ID", () => {
@@ -57,6 +101,66 @@ describe("resolveSessionId", () => {
     const result1 = resolveSessionId({ messages });
     const result2 = resolveSessionId({ messages });
     expect(result1).toBe(result2);
+  });
+
+  it("Level 4: different assistant content produces different hashes", () => {
+    const messages1: CompletionMessage[] = [
+      { role: "assistant", content: "Welcome to the tavern!" },
+      { role: "user", content: "Shan Yu: Hello" },
+    ];
+    const messages2: CompletionMessage[] = [
+      { role: "assistant", content: "Greetings traveler!" },
+      { role: "user", content: "Shan Yu: Hello" },
+    ];
+    const result1 = resolveSessionId({ messages: messages1 });
+    const result2 = resolveSessionId({ messages: messages2 });
+    expect(result1).not.toBe(result2);
+  });
+
+  it("Level 4: different usernames produce different hashes", () => {
+    const messages1: CompletionMessage[] = [
+      { role: "assistant", content: "Welcome to the tavern!" },
+      { role: "user", content: "Shan Yu: Hello" },
+    ];
+    const messages2: CompletionMessage[] = [
+      { role: "assistant", content: "Welcome to the tavern!" },
+      { role: "user", content: "Mulan: Hello" },
+    ];
+    const result1 = resolveSessionId({ messages: messages1 });
+    const result2 = resolveSessionId({ messages: messages2 });
+    expect(result1).not.toBe(result2);
+  });
+
+  it("Level 4: strips proxy annotations before hashing assistant suffix", () => {
+    const messagesWithoutProxy: CompletionMessage[] = [
+      { role: "assistant", content: "Welcome to the tavern!" },
+      { role: "user", content: "Shan Yu: Hello" },
+    ];
+    const messagesWithProxy: CompletionMessage[] = [
+      {
+        role: "assistant",
+        content: "[proxy: turn=deadbeefdeadbeefdeadbeef]\n\nWelcome to the tavern!",
+      },
+      { role: "user", content: "Shan Yu: Hello" },
+    ];
+
+    const resultWithoutProxy = resolveSessionId({ messages: messagesWithoutProxy });
+    const resultWithProxy = resolveSessionId({ messages: messagesWithProxy });
+
+    expect(resultWithProxy).toMatch(/^[a-f0-9]{16}__[a-f0-9]{16}$/);
+    expect(resultWithProxy).toBe(resultWithoutProxy);
+  });
+
+  it("Level 4: falls back when assistant message has only proxy annotation", () => {
+    const messages: CompletionMessage[] = [
+      {
+        role: "assistant",
+        content: "[proxy: turn=deadbeefdeadbeefdeadbeef]\n\n",
+      },
+      { role: "user", content: "Shan Yu: Hello" },
+    ];
+    const result = resolveSessionId({ messages });
+    expect(result).toMatch(/^[a-f0-9]{16}__[a-f0-9]{16}$/);
   });
 });
 
@@ -97,6 +201,27 @@ describe("extractPreviousTurnKey", () => {
     ];
     expect(extractPreviousTurnKey(messages)).toBeNull();
   });
+
+  it("uses the most recent assistant message", () => {
+    const messages: CompletionMessage[] = [
+      {
+        role: "assistant",
+        content: "[proxy: session=abc turn=aaaaaaaaaaaaaaaaaaaaaaaa]\n\nOlder",
+      },
+      {
+        role: "assistant",
+        content: "[proxy: session=abc turn=zzzzzzzzzzzzzzzzzzzzzz]\n\nRecent",
+      },
+    ];
+    expect(extractPreviousTurnKey(messages)).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
+  });
+
+  it("ignores non-assistant messages", () => {
+    const messages: CompletionMessage[] = [
+      { role: "user", content: "[proxy: session=abc turn=abcdef1234567890abcdef12]" },
+    ];
+    expect(extractPreviousTurnKey(messages)).toBeNull();
+  });
 });
 
 describe("stripProxyAnnotations", () => {
@@ -106,8 +231,19 @@ describe("stripProxyAnnotations", () => {
     expect(stripProxyAnnotations(input)).toBe("Hello!");
   });
 
+  it("removes multiple annotation blocks", () => {
+    const input =
+      "[proxy: session=abc turn=deadbeefdeadbeefdeadbeef]\n\n[proxy: session=xyz turn=feedfeedfeedfeedfeedfe]\n\nHello!";
+    expect(stripProxyAnnotations(input)).toBe("Hello!");
+  });
+
   it("preserves content without annotations", () => {
     expect(stripProxyAnnotations("Just normal text")).toBe("Just normal text");
+  });
+
+  it("trims leading whitespace after stripping", () => {
+    const input = "[proxy: session=abc turn=deadbeefdeadbeefdeadbeef]\n\n\n\nHello!";
+    expect(stripProxyAnnotations(input)).toBe("Hello!");
   });
 });
 
