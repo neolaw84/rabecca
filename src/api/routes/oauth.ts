@@ -12,15 +12,19 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 /** In-memory store for pending PKCE challenges. Keyed by state UUID. */
 const pendingChallenges = new Map<string, { codeVerifier: string; createdAt: number }>();
 
-// Clean up stale challenges every 10 minutes
-setInterval(() => {
-  const cutoff = Date.now() - 10 * 60 * 1000;
-  for (const [key, val] of pendingChallenges) {
-    if (val.createdAt < cutoff) pendingChallenges.delete(key);
-  }
-}, 10 * 60 * 1000);
-
 export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
+  // Clean up stale PKCE challenges every 10 minutes.
+  // The interval is cleared via onClose so it does not leak in tests.
+  const cleanupInterval = setInterval(() => {
+    const cutoff = Date.now() - 10 * 60 * 1000;
+    for (const [key, val] of pendingChallenges) {
+      if (val.createdAt < cutoff) pendingChallenges.delete(key);
+    }
+  }, 10 * 60 * 1000);
+
+  app.addHook("onClose", async () => {
+    clearInterval(cleanupInterval);
+  });
   /** GET /oauth/login — Initialize OpenRouter OAuth PKCE flow. */
   app.get("/oauth/login", async (_request, reply) => {
     // Generate code verifier (high-entropy string)

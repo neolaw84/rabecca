@@ -70,15 +70,15 @@ export async function orchestrateTurn(
 
   // ── Standalone Nodes (pre-LLM) ────────────────────────────────────────────
 
-  if (!summary.bundle_llm && triggers.summaryTriggered) {
+  if (!summary.bundle_llm && triggers.summaryTriggered && summary.trigger_type !== "disabled") {
     await runSummaryNode(state, metadata, turnNumber, config, llmClient);
   }
 
-  if (!plan.bundle_llm && triggers.planTriggered) {
+  if (!plan.bundle_llm && triggers.planTriggered && plan.trigger_type !== "disabled") {
     await runPlanNode(state, metadata, turnNumber, config, llmClient);
   }
 
-  if (!cleanup.bundle_llm && triggers.cleanupTriggered) {
+  if (!cleanup.bundle_llm && triggers.cleanupTriggered && cleanup.trigger_type !== "disabled") {
     await runCleanupNode(state, metadata, turnNumber, config, llmClient);
   }
 
@@ -263,8 +263,13 @@ async function runCleanupNode(
   _config: RabeccaConfig,
   _llmClient: LLMClient,
 ): Promise<void> {
-  // Cleanup generates a consistency-check script and runs it in the sandbox
-  // For now, update the metadata tracker
+  // TODO: Implement cleanup — should generate and run a consistency-check
+  // script in the sandbox to prune stale or contradictory state keys.
+  // Track progress in the project issue tracker before shipping v1.0.
+  console.warn(
+    `[RABECCA] CleanupNode fired at turn ${turnNumber} but is not yet implemented. ` +
+      "State cleanup will NOT occur this turn.",
+  );
   metadata.last_cleanup_turn = turnNumber;
 }
 

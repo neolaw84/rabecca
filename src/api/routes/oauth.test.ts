@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import Fastify from "fastify";
 import { registerOAuthRoutes } from "./oauth.js";
 import fastifyCookie from "@fastify/cookie";
@@ -10,6 +10,11 @@ describe("OAuth routes", () => {
     app = Fastify();
     await app.register(fastifyCookie, { secret: "test-secret" });
     await registerOAuthRoutes(app);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    vi.restoreAllMocks();
   });
 
   it("GET /oauth/login redirects to OpenRouter", async () => {

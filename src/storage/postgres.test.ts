@@ -6,7 +6,6 @@ import type { StateBundle, SessionMetadata } from "../types/session.js";
 describe("PostgresStorage", () => {
   let storage: PostgresStorage;
   let querySpy: any;
-  let connectSpy: any;
   let mockClient: any;
 
   beforeEach(async () => {
@@ -23,7 +22,7 @@ describe("PostgresStorage", () => {
 
     // Spy on pg.Pool.prototype methods
     querySpy = vi.spyOn(pg.Pool.prototype, "query").mockResolvedValue({ rows: [] });
-    connectSpy = vi.spyOn(pg.Pool.prototype, "connect").mockResolvedValue(mockClient);
+    vi.spyOn(pg.Pool.prototype, "connect").mockResolvedValue(mockClient);
   });
 
   afterEach(async () => {
