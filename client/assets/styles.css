@@ -299,6 +299,78 @@ body {
   width: 100%;
 }
 
+/* ── Connection Profiles ───────────────────────────────────────────────────── */
+
+.profiles-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.profile-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.profile-item.active {
+  border-color: var(--accent, #6c8cff);
+  background: rgba(108, 140, 255, 0.08);
+}
+
+.profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-kind,
+.profile-audit {
+  color: var(--text-muted, #888);
+  font-size: 11px;
+}
+
+.profile-empty {
+  color: var(--text-muted, #888);
+  font-size: 12px;
+  padding: 4px 0;
+}
+
+.profile-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.btn-sm {
+  padding: 2px 8px;
+  font-size: 11px;
+  width: auto !important;
+}
+
+.profile-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-add input,
+.profile-add select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input, transparent);
+  color: inherit;
+  font-size: 12px;
+}
+
 /* ── Main Content ──────────────────────────────────────────────────────────── */
 
 .main-content {

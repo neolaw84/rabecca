@@ -536,36 +536,29 @@ When `stream: true` is set, RABECCA processes the graph, executes tools, and str
 
 ---
 
-### 6.3 OpenRouter OAuth PKCE Authentication Flow
-To allow desktop and mobile-first cloud users to authenticate securely with OpenRouter without exposing their API keys, RABECCA hosts server-side redirect endpoints:
+### 6.3 LLM Connection Profiles & OAuth PKCE Authentication Flow
 
-```
-[User Browser] ──► [Click Log In with OpenRouter] ──► [SPA redirects to RABECCA Core]
-                                                               │
-                                                               ▼
- RABECCA Core generates Code Verifier + Challenge ──► [Redirects to OpenRouter OAuth]
-                                                               │
-                                                               ▼
-[OpenRouter authenticates user and redirects back to RABECCA Core callback: /oauth/callback]
-                                                               │
-                                                               ▼
- RABECCA exchanges Code + Verifier for API Access Token ──► Stores token in Server Session
-```
+RABECCA resolves upstream LLM credentials through named **Connection Profiles**, managed via the admin dashboard or REST API. Each profile has a **provider kind**; kinds are implemented using a Strategy + Registry pattern (`src/llm/providers/`), so new credential sources can be added without touching chat or orchestration code.
 
-#### Headless Core Endpoint Specifications:
-1. **Initialize OAuth (`GET /oauth/login`):**
-   * Generates a random `code_verifier` (high-entropy string).
-   * Computes the `code_challenge` (SHA-256 hash of verifier, Base64URL-encoded).
-   * Stores `code_verifier` securely in a server-side cookie or database session keyed by a temporary state UUID.
-   * Redirects the user to the OpenRouter OAuth gateway with the client ID, challenge, and redirect URI.
-2. **Callback Handler (`GET /oauth/callback`):**
-   * Receives `code` and `state` parameters from OpenRouter.
-   * Retrieves the corresponding `code_verifier` using the temporary state token.
-   * Makes a direct server-side request to OpenRouter's token endpoint, passing the authorization `code` and `code_verifier`.
-   * Acquires the permanent user API access token.
-   * Stores the retrieved token securely:
-     * **Desktop Users (Localhost backend):** Stores the token locally in the OS secure keychain or secure configuration file.
-     * **Paid Cloud Users:** Stores the token encrypted in Neon PostgreSQL, linked securely to the user's authenticated cookie session.
+#### Provider Kinds
+| Kind | Purpose | Credentials |
+|---|---|---|
+| `preset` | Provider-specific setup (Google Gemini, OpenAI, Anthropic…) | API key; base URL pre-filled by preset |
+| `custom` | Custom OpenAI-compatible endpoint (localhost LLMs, OpenRouter-by-key…) | User-supplied base URL + API key |
+| `openrouter-oauth` | OpenRouter via PKCE OAuth flow | Access token obtained via OAuth, stored in the profile |
+| `rabecca-credit` | Rabecca-hosted OpenRouter via credits (cloud) | **Stub** — tenancy/metering owned by the separate billing project |
+
+#### Profile & OAuth Endpoints
+* `GET /v1/providers` — list provider kinds, OAuth support flags, and presets.
+* `GET /v1/profiles` / `POST /v1/profiles` / `PATCH /v1/profiles/:id` / `DELETE /v1/profiles/:id` — profile CRUD. Secrets (`api_key`, `access_token`) are redacted in all responses (`••••••••` + `*_present` flags).
+* `POST /v1/profiles/:id/activate` — mark the profile used for subsequent chat requests.
+* `GET /oauth/:profileId/login` — begin PKCE (OAuth-capable kinds only): generates verifier/challenge, encodes the profile id into `state`, redirects to OpenRouter.
+* `GET /oauth/openrouter/callback` — exchanges code + verifier for the access token and stores it **in the profile record** (audit field `lastAuthAt` updated).
+
+#### Credential Resolution & Auditing
+* Per chat request, the active profile's provider resolves `{ apiKey, baseUrl }` and a fresh `LLMClient` is constructed. Profile usage is audited via `lastUsedAt`; OAuth authentications via `lastAuthAt`. Credential-resolution events are logged with profile id and kind only — **never the key material**.
+* **Fallback:** when no profiles exist, `RABECCA_UPSTREAM_KEY` (or, failing that, `RPG_AGENT_PROXY_KEY`) acts as an implicit `custom` profile against `llm.base_url`. `RPG_AGENT_PROXY_KEY` is now strictly the proxy/admin auth key; the server warns if the two keys are equal.
+* Profiles are stored in `<storage_dir>/profiles.json` (plaintext at rest in this pass — Electron `safeStorage` encryption is a planned decorator over the profile store).
 
 ---
 
@@ -758,10 +751,11 @@ RABECCA is engineered to deploy across three highly distinct delivery environmen
 ### 9.2 Build Target 2: Electron Desktop App
 * **Target Audience:** General desktop players seeking a simple, installation-free offline experience.
 * **Architecural Pipeline:**
-  * **Main Process (Node.js backend):** Spins up a local RABECCA proxy server inside the player's desktop machine. It handles database persistence, executes sandbox calculations via `node:vm`, and orchestrates LLM API calls.
-  * **Renderer Process (Chromium UI):** Runs the administrative SPA dashboard in a secure local frame. Communicates with the main process using Electron's secure Inter-Process Communication (IPC) bridge.
-* **Storage Engine:** **SQLite Sharded Storage** (one `.db` file per session) saved in the OS application data path (`app.getPath('userData')`).
-* **Secure Keyring:** Integrates with Electron's `safeStorage` API to encrypt the user's OpenRouter API keys using OS-native credential vaults (Windows Credential Manager / macOS Keychain) before writing them to disk.
+  * **Main Process (Node.js backend):** `electron/main.ts` spins up the local RABECCA proxy server on `127.0.0.1` with an ephemeral port. It handles database persistence, executes sandbox calculations via `node:vm`, and orchestrates LLM API calls. A per-install proxy key is generated and stored in the userData directory (mode `0600`) on first run. A single-instance lock prevents duplicate servers.
+  * **Renderer Process (Chromium UI):** a `BrowserWindow` loads the admin SPA from the local server. `electron/preload.ts` exposes a minimal, context-isolated bridge (`window.rabecca`) with platform/version metadata only.
+* **Build & Packaging:** `npm run electron:build` compiles `src/` (tsc → `dist/`) and `electron/` (→ `dist-electron/`). `npm run electron:dist:{win,mac,linux}` packages cross-platform installers via **electron-builder** (NSIS / DMG / deb+AppImage; output in `release/`). Native modules (`better-sqlite3`) are rebuilt for the Electron ABI (`npmRebuild: true`).
+* **Storage Engine:** **SQLite Sharded Storage** (one `.db` file per session) saved in the OS application data path (`app.getPath('userData')/states`); connection profiles in `userData/states/profiles.json`.
+* **Secure Keyring (planned):** Electron's `safeStorage` API will encrypt profile credentials using OS-native credential vaults (Windows Credential Manager / macOS Keychain). The profile store is designed to accept an encrypting decorator without interface changes.
 
 ---
 
@@ -771,7 +765,7 @@ RABECCA is engineered to deploy across three highly distinct delivery environmen
   * **Dockerized Microservice:** RABECCA is packaged as a Docker container running Hono or Fastify and deployed on **Google Cloud Run**. The container automatically scales down to zero when inactive, keeping hosting costs non-existent.
   * **Multi-Tenant Gateway:** Validates custom proxy keys, verifies rate-limits, and isolates user sessions securely.
 * **Storage Engine:** **PostgreSQL Multi-Tenant Storage** connecting to a serverless **Neon PostgreSQL** database. It utilizes pooled connections for lightning-fast edge queries.
-* **OAuth Infrastructure:** Operates redirect endpoints (`/oauth/login` and `/oauth/callback`) to securely fetch and store OpenRouter keys for users.
+* **OAuth Infrastructure:** Operates redirect endpoints (`/oauth/:profileId/login` and `/oauth/openrouter/callback`) to securely fetch and store OpenRouter keys in connection profiles. In the cloud target, profile storage moves to PostgreSQL and the `rabecca-credit` provider kind (currently a stub) will route requests through the Rabecca gateway — tenant identity, metering, and credit billing are owned by the separate billing project.
 
 ---
 

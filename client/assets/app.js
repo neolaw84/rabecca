@@ -93,6 +93,7 @@
     apiUrlEl.textContent = `${getBaseUrl()}/v1`;
     loadStatus();
     loadSessions();
+    loadProviders().then(loadProfiles).catch(() => {});
   }
 
   // ─── Status ────────────────────────────────────────────────────────────────
@@ -352,9 +353,129 @@
   });
 
   // OAuth
-  $("#oauth-btn").addEventListener("click", () => {
-    window.location.href = "/oauth/login";
-  });
+  // ─── LLM Connection Profiles ────────────────────────────────────────────────
+
+  let providerInfo = null;
+
+  async function loadProviders() {
+    providerInfo = await api("/v1/providers");
+    const presetSel = $("#profile-preset");
+    presetSel.innerHTML = "";
+    for (const p of providerInfo.presets) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.label;
+      presetSel.appendChild(opt);
+    }
+  }
+
+  async function loadProfiles() {
+    const data = await api("/v1/profiles");
+    const list = $("#profiles-list");
+    list.innerHTML = "";
+
+    if (data.profiles.length === 0) {
+      list.innerHTML = '<li class="profile-empty">No connections — env key fallback in use.</li>';
+      return;
+    }
+
+    for (const p of data.profiles) {
+      const li = document.createElement("li");
+      li.className = "profile-item" + (p.id === data.active_profile_id ? " active" : "");
+
+      const cred = p.settings.api_key_present || p.settings.access_token_present
+        ? "🔑" : (p.kind === "openrouter-oauth" ? "⚠️ not authenticated" : "🔑");
+      const audit = p.lastUsedAt ? `used ${new Date(p.lastUsedAt).toLocaleString()}` : "never used";
+
+      li.innerHTML = `
+        <div class="profile-info">
+          <strong>${escapeHtml(p.name)}</strong>
+          <span class="profile-kind">${escapeHtml(p.kind)}</span>
+          <span class="profile-audit">${cred} ${escapeHtml(audit)}</span>
+        </div>
+        <div class="profile-actions"></div>
+      `;
+
+      const actions = li.querySelector(".profile-actions");
+
+      if (p.kind === "openrouter-oauth" && !p.settings.access_token_present) {
+        const authBtn = document.createElement("button");
+        authBtn.className = "btn btn-secondary btn-sm";
+        authBtn.textContent = "Login";
+        authBtn.addEventListener("click", () => {
+          window.location.href = `/oauth/${p.id}/login`;
+        });
+        actions.appendChild(authBtn);
+      }
+
+      if (p.id !== data.active_profile_id) {
+        const actBtn = document.createElement("button");
+        actBtn.className = "btn btn-secondary btn-sm";
+        actBtn.textContent = "Activate";
+        actBtn.addEventListener("click", async () => {
+          await api(`/v1/profiles/${p.id}/activate`, { method: "POST" });
+          loadProfiles();
+        });
+        actions.appendChild(actBtn);
+      }
+
+      const delBtn = document.createElement("button");
+      delBtn.className = "btn btn-danger btn-sm";
+      delBtn.textContent = "✕";
+      delBtn.addEventListener("click", async () => {
+        if (!confirm(`Delete connection '${p.name}'?`)) return;
+        await api(`/v1/profiles/${p.id}`, { method: "DELETE" });
+        loadProfiles();
+      });
+      actions.appendChild(delBtn);
+
+      list.appendChild(li);
+    }
+  }
+
+  function updateProfileFormVisibility() {
+    const kind = $("#profile-kind").value;
+    $("#profile-preset").hidden = kind !== "preset";
+    $("#profile-base-url").hidden = kind !== "custom";
+    $("#profile-api-key").hidden = kind === "openrouter-oauth";
+  }
+
+  async function addProfile() {
+    const kind = $("#profile-kind").value;
+    const name = $("#profile-name").value.trim();
+    const errEl = $("#profile-error");
+    errEl.hidden = true;
+
+    if (!name) {
+      errEl.textContent = "Name is required.";
+      errEl.hidden = false;
+      return;
+    }
+
+    let settings = {};
+    if (kind === "preset") {
+      settings = { preset_id: $("#profile-preset").value, api_key: $("#profile-api-key").value };
+    } else if (kind === "custom") {
+      settings = { base_url: $("#profile-base-url").value.trim(), api_key: $("#profile-api-key").value };
+    } // openrouter-oauth: settings filled by the OAuth callback
+
+    try {
+      await api("/v1/profiles", {
+        method: "POST",
+        body: JSON.stringify({ name, kind, settings }),
+      });
+      $("#profile-name").value = "";
+      $("#profile-api-key").value = "";
+      $("#profile-base-url").value = "";
+      loadProfiles();
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.hidden = false;
+    }
+  }
+
+  $("#profile-kind").addEventListener("change", updateProfileFormVisibility);
+  $("#profile-add-btn").addEventListener("click", addProfile);
 
   // ─── Utilities ─────────────────────────────────────────────────────────────
 

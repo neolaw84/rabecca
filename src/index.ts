@@ -13,12 +13,22 @@ async function main(): Promise<void> {
   // Load and validate configuration
   const config = loadConfig();
 
-  // Read API key from environment
+  // Read proxy auth key from environment
   const apiKey = process.env.RPG_AGENT_PROXY_KEY;
   if (!apiKey) {
     console.error("Fatal: RPG_AGENT_PROXY_KEY environment variable is required.");
     console.error("Set it in your .env file or export it in your shell.");
     process.exit(1);
+  }
+
+  // Upstream LLM credentials come from connection profiles (see
+  // /v1/profiles). For back-compat, RABECCA_UPSTREAM_KEY (or, failing that,
+  // RPG_AGENT_PROXY_KEY) acts as an implicit fallback profile.
+  if (process.env.RABECCA_UPSTREAM_KEY && process.env.RABECCA_UPSTREAM_KEY === apiKey) {
+    console.warn(
+      "Warning: RABECCA_UPSTREAM_KEY equals RPG_AGENT_PROXY_KEY. " +
+      "Use separate keys so proxy auth and upstream LLM credentials can be rotated independently.",
+    );
   }
 
   // If using Postgres, ensure the schema exists

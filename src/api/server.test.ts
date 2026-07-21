@@ -113,22 +113,21 @@ describe("Server auth guard and public-route bypass", () => {
 
   // ── Public routes ─────────────────────────────────────────────────────────────
 
-  it("GET /oauth/login is public — returns 302 without auth header", async () => {
-    vi.stubEnv("OPENROUTER_CLIENT_ID", "test-client-id");
-    const res = await app.inject({ method: "GET", url: "/oauth/login" });
-    vi.unstubAllEnvs();
+  it("GET /oauth/:profileId/login is public — does not require auth header", async () => {
+    const res = await app.inject({ method: "GET", url: "/oauth/some-profile-id/login" });
 
-    expect(res.statusCode).toBe(302);
+    // 404 (unknown profile) proves the request passed the auth guard
+    expect(res.statusCode).toBe(404);
     expect(res.statusCode).not.toBe(401);
     expect(res.statusCode).not.toBe(403);
   });
 
-  it("GET /oauth/callback is public — returns 400 (missing params) not 401/403", async () => {
-    const res = await app.inject({ method: "GET", url: "/oauth/callback" });
+  it("GET /oauth/openrouter/callback is public — returns 400 (missing state) not 401/403", async () => {
+    const res = await app.inject({ method: "GET", url: "/oauth/openrouter/callback" });
 
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.body);
-    expect(body.error).toContain("Missing code or state");
+    expect(body.error).toContain("Missing profile id in state");
   });
 
   // ── Protected routes — no credentials ────────────────────────────────────────

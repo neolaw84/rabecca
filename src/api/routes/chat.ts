@@ -16,6 +16,8 @@ import { createStorage } from "../../storage/factory.js";
 import { createEmptyState } from "../../storage/base.js";
 import { LLMClient } from "../../llm/client.js";
 import { orchestrateTurn } from "../../orchestration/graph.js";
+import { ProfileStore, envFallbackProfile } from "../../storage/profiles.js";
+import { getProvider, ProviderNotImplementedError } from "../../llm/providers/index.js";
 import type { SessionMetadata, StateBundle } from "../../types/session.js";
 
 const EMPTY_METADATA: SessionMetadata = {
@@ -45,13 +47,32 @@ const ChatCompletionBodySchema = z.object({
 export async function registerChatCompletionRoutes(
   app: FastifyInstance,
   config: RabeccaConfig,
-  apiKey: string,
 ): Promise<void> {
-  // LLM client (shared)
-  const llmClient = new LLMClient({
-    apiKey,
-    config: config.llm,
-  });
+  const profileStore = new ProfileStore(config.session.storage_dir);
+
+  /**
+   * Resolve the active connection profile's credentials and build a
+   * per-request LLM client. Falls back to the env-var key when no
+   * profiles exist (back-compat with pre-profile deployments).
+   */
+  async function resolveLLMClient(): Promise<{ client: LLMClient; profileId: string | null }> {
+    const active = (await profileStore.getActive()) ?? envFallbackProfile(config.llm.base_url);
+    if (!active) {
+      throw Object.assign(
+        new Error("No LLM connection configured. Create a profile via /v1/profiles or set RABECCA_UPSTREAM_KEY."),
+        { statusCode: 503 },
+      );
+    }
+    const provider = getProvider(active.kind);
+    const creds = await provider.resolveCredentials(active);
+    return {
+      client: new LLMClient({
+        apiKey: creds.apiKey,
+        config: { ...config.llm, base_url: creds.baseUrl },
+      }),
+      profileId: active.id === "env-fallback" ? null : active.id,
+    };
+  }
 
   /**
    * POST /v1/chat/completions
@@ -113,6 +134,21 @@ export async function registerChatCompletionRoutes(
       ? structuredClone(prevTurnRecord.metadata)
       : structuredClone(EMPTY_METADATA);
 
+    // Resolve per-request LLM credentials from the active profile
+    let llmClient: LLMClient;
+    let profileId: string | null;
+    try {
+      ({ client: llmClient, profileId } = await resolveLLMClient());
+    } catch (err) {
+      if (err instanceof ProviderNotImplementedError) {
+        reply.code(501).send({ error: err.message });
+        return;
+      }
+      const statusCode = (err as { statusCode?: number }).statusCode ?? 500;
+      reply.code(statusCode).send({ error: (err as Error).message });
+      return;
+    }
+
     // Run orchestration
     const result = await orchestrateTurn({
       sessionId,
@@ -125,6 +161,11 @@ export async function registerChatCompletionRoutes(
       config,
       llmClient,
     });
+
+    // Audit: record profile usage (fire-and-forget; never blocks the turn)
+    if (profileId) {
+      void profileStore.markUsed(profileId).catch(() => {});
+    }
 
     // Format response with proxy annotation prefix
     const annotatedContent =

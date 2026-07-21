@@ -26,7 +26,7 @@ Create a `.env` file from the template before running or testing:
 ```bash
 cp .env.example .env
 ```
-Ensure that `RPG_AGENT_PROXY_KEY` is set inside your `.env` file (e.g., `RPG_AGENT_PROXY_KEY=your-secret-key-here`).
+Ensure that `RPG_AGENT_PROXY_KEY` is set inside your `.env` file (e.g., `RPG_AGENT_PROXY_KEY=your-secret-key-here`). This key guards the proxy API and admin panel only. Upstream LLM credentials come from connection profiles (see `/v1/profiles` in the admin dashboard); if no profiles exist, `RABECCA_UPSTREAM_KEY` (or `RPG_AGENT_PROXY_KEY` as a last resort) acts as a fallback upstream key.
 
 ### Command Workflows
 Always execute commands from the project root directory.
@@ -94,10 +94,12 @@ Always execute commands from the project root directory.
     - [triggers.ts](src/core/triggers.ts) - Staggered periodic node firing formulas based on turn offsets.
   - [src/storage/](src/storage/) - State persistence abstraction layers (`json`, `sqlite`, and `postgres` engines).
   - [src/llm/](src/llm/) - Handles LLM API connections and dynamic prompt assembly.
+    - [src/llm/providers/](src/llm/providers/) - Credential provider abstraction (Strategy + Registry): `preset`, `custom`, `openrouter-oauth` (PKCE), and `rabecca-credit` (stub for the separate billing project).
   - [src/orchestration/](src/orchestration/) - Node-based Langgraph-like state machine coordinating turn flow, planning, summaries, and tools.
   - [src/tools/](src/tools/) - Standard OpenAI-compatible tool definitions and execution dispatchers.
   - [src/types/](src/types/) - Shared configuration and session TypeScript types and Zod schemas.
-- `client/` - Admin SPA HTML interface for diagnostic monitoring and session audits.
+- `electron/` - Electron desktop target: `main.ts` (spawns Fastify on 127.0.0.1, per-install proxy key, sqlite storage in userData) and `preload.ts`. Build with `npm run electron:build`; package installers with `npm run electron:dist:{win,mac,linux}` (electron-builder → `release/`).
+- `client/` - Admin SPA HTML interface for diagnostic monitoring, session audits, and LLM connection profile management.
 
 ### Development Guardrails
 - **Branching Turn Isolation:** State updates are saved using a `turn_key` hash. Standard client swipes do not corrupt state because RABECCA fetches the previous `turn_key` state and starts a clean sub-branch.

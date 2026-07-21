@@ -16,12 +16,29 @@ let _pool: pg.Pool | null = null;
 
 function getPool(connectionString?: string): pg.Pool {
   if (!_pool) {
-    _pool = new Pool({
-      connectionString: connectionString ?? process.env.DATABASE_URL,
+    const poolConfig: pg.PoolConfig = {
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
-    });
+    };
+
+    const connStr = connectionString ?? process.env.DATABASE_URL;
+    if (connStr) {
+      poolConfig.connectionString = connStr;
+    } else {
+      // Pattern 3: If no connectionString is present, let pg.Pool resolve standard environment variables
+      // (PGHOST, PGUSER, PGPASSWORD, PGDATABASE, PGPORT).
+      // Enable SSL automatically if explicitly requested or if targeting a Neon instance.
+      if (
+        process.env.PGSSLMODE === "require" ||
+        process.env.PGSSLMODE === "true" ||
+        process.env.PGHOST?.includes("neon.tech")
+      ) {
+        poolConfig.ssl = { rejectUnauthorized: false };
+      }
+    }
+
+    _pool = new Pool(poolConfig);
   }
   return _pool;
 }

@@ -76,7 +76,9 @@ describe("Chat routes", () => {
     };
     app = Fastify();
     await app.register(fastifyCookie, { secret: "test" });
-    await registerChatCompletionRoutes(app, config, "test-api-key");
+    // Env fallback key lets the chat route resolve credentials without profiles
+    vi.stubEnv("RABECCA_UPSTREAM_KEY", "test-upstream-key");
+    await registerChatCompletionRoutes(app, config);
 
     // Spy on the createCompletion of LLMClient
     createCompletionSpy = vi.spyOn(LLMClient.prototype, "createCompletion").mockResolvedValue({
@@ -104,6 +106,7 @@ describe("Chat routes", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
     } catch {

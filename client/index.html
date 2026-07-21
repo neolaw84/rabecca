@@ -57,7 +57,21 @@
         </div>
 
         <div class="oauth-section">
-          <button id="oauth-btn" class="btn btn-secondary">Authenticate with OpenRouter</button>
+          <h3>LLM Connections</h3>
+          <ul id="profiles-list" class="profiles-list"></ul>
+          <div class="profile-add">
+            <select id="profile-kind">
+              <option value="preset">Provider preset…</option>
+              <option value="custom">Custom endpoint</option>
+              <option value="openrouter-oauth">OpenRouter (OAuth)</option>
+            </select>
+            <select id="profile-preset" hidden></select>
+            <input type="text" id="profile-name" placeholder="Profile name" />
+            <input type="url" id="profile-base-url" placeholder="Base URL (https://…)" hidden />
+            <input type="password" id="profile-api-key" placeholder="API key" />
+            <button id="profile-add-btn" class="btn btn-primary">Add Connection</button>
+          </div>
+          <div id="profile-error" class="error-text" hidden></div>
         </div>
       </aside>
 

@@ -16,7 +16,7 @@ import { createAuthMiddleware } from "./middleware/index.js";
 import {
   registerChatCompletionRoutes,
   registerAdminRoutes,
-  registerOAuthRoutes,
+  registerProfileRoutes,
 } from "./routes/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,8 +74,8 @@ export async function createServer(options: ServerOptions) {
     if (
       url === "/" ||
       url.startsWith("/assets/") ||
-      url === "/oauth/login" ||
-      url === "/oauth/callback"
+      url === "/health" ||
+      url.startsWith("/oauth/") // OAuth login/callback must be reachable pre-auth
     ) {
       return;
     }
@@ -84,9 +84,9 @@ export async function createServer(options: ServerOptions) {
 
   // ── Routes ──────────────────────────────────────────────────────────────────
 
-  await registerChatCompletionRoutes(app, config, apiKey);
+  await registerChatCompletionRoutes(app, config);
   await registerAdminRoutes(app, config);
-  await registerOAuthRoutes(app);
+  await registerProfileRoutes(app, config);
 
   // ── Health check ────────────────────────────────────────────────────────────
 

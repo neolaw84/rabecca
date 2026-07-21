@@ -30,6 +30,7 @@ coverage
 
 # RABECCA specific
 dist/
+dist-electron/
 data/
 *.db
 *.db-journal
